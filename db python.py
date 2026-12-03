@@ -1,100 +1,139 @@
 import mysql.connector
 from mysql.connector import Error
 
+connection = None
+cursor = None
 
-def connect_db():
-    try:
-        conn = mysql.connector.connect(
-            host="localhost",
-            database="employeedb",
-            user="root",
-            password="maybeimsexy",
-        )
-        if conn.is_connected():
-            print("Connected to MySQL database")
-            return conn
-    except Error as err:
-        print("Connection Error:", err)
-    return None
-
-
-def show_table(cols, data):
-    rows = [["" if x is None else str(x) for x in r] for r in data]
-    widths = [max([len(c)] + [len(r[i]) for r in rows]) for i, c in enumerate(cols)]
-    line = "+" + "+".join("-" * (w + 2) for w in widths) + "+"
-
-    print(line)
-    print("| " + " | ".join(c.ljust(widths[i]) for i, c in enumerate(cols)) + " |")
-    print(line)
-    for r in rows:
-        print("| " + " | ".join(r[i].ljust(widths[i]) for i in range(len(cols))) + " |")
-    print(line)
-
-
-def show_tables(conn):
-    cur = conn.cursor()
-    cur.execute("SHOW TABLES")
-    print("\nTables in Database:")
-    show_table(["Table Name"], cur.fetchall())
-    cur.close()
-
-
-def insert_dept(conn):
-    cur = conn.cursor()
-    cur.executemany(
-        "INSERT IGNORE INTO Departments (DepartmentName, Location) VALUES (%s, %s)",
-        [("Research & Development", "Hyderabad")],
+try:
+    # Database Connection
+    connection = mysql.connector.connect(
+        host="localhost",
+        user="root",
+        password="maybeimsexy",
+        database="EmployeeDB"
     )
-    conn.commit()
-    print(f"\n{cur.rowcount} new department(s) inserted.")
 
-    cur.execute("SELECT DepartmentID, DepartmentName, Location FROM Departments ORDER BY DepartmentID")
-    print("\nCurrent Departments:")
-    show_table(["Dept ID", "Department Name", "Location"], cur.fetchall())
-    cur.close()
+    if connection.is_connected():
+        print("Database Connected Successfully!")
 
+        cursor = connection.cursor()
 
-def group_by_dept(conn):
-    cur = conn.cursor()
-    cur.execute("""
-        SELECT
-            d.DepartmentID,
-            d.DepartmentName,
-            d.Location,
-            COUNT(e.EmployeeID),
-            COALESCE(AVG(e.Salary), 0)
-        FROM Departments d
-        LEFT JOIN Employees e ON d.DepartmentID = e.DepartmentID
-        GROUP BY d.DepartmentID, d.DepartmentName, d.Location
-        ORDER BY d.DepartmentID
-    """)
-    rows = [
-        (d_id, name, loc, emp_cnt, f"{float(avg_sal):.2f}")
-        for d_id, name, loc, emp_cnt, avg_sal in cur.fetchall()
-    ]
-    print("\nEmployees Grouped by Department:")
-    show_table(["Dept ID", "Department Name", "Location", "Employees", "Avg Salary"], rows)
-    cur.close()
+        # 1. INSERT OPERATION
+        print("\n========== 1. INSERT OPERATION ==========")
 
+        cursor.execute("""
+        INSERT INTO Departments (DepartmentName, Location)
+        VALUES ('Testing', 'Mumbai')
+        """)
 
-def main():
-    print("Starting script...")
-    conn = connect_db()
-    if not conn:
-        return
+        connection.commit()
+        print("Data Inserted Successfully!")
 
-    try:
-        show_tables(conn)
-        insert_dept(conn)
-        group_by_dept(conn)
-    except Error as err:
-        print("Error:", err)
-        conn.rollback()
-    finally:
-        if conn.is_connected():
-            conn.close()
-        print("\nDatabase Connection Closed!")
+        # 2. UPDATE OPERATION
+        print("\n========== 2. UPDATE OPERATION ==========")
 
+        cursor.execute("""
+        UPDATE Departments
+        SET Location = 'Pune'
+        WHERE DepartmentName = 'Testing'
+        """)
 
-if __name__ == "__main__":
-    main()
+        connection.commit()
+        print("Data Updated Successfully!")
+
+        # 3. DELETE OPERATION
+        print("\n========== 3. DELETE OPERATION ==========")
+
+        cursor.execute("""
+        DELETE FROM Departments
+        WHERE DepartmentName = 'Testing'
+        """)
+
+        connection.commit()
+        print("Data Deleted Successfully!")
+
+        # 4. FETCH ALL OPERATION
+        print("\n========== 4. FETCH ALL OPERATION ==========")
+
+        cursor.execute("SELECT * FROM Departments")
+
+        for row in cursor.fetchall():
+            print(row)
+
+        # 5. GROUP BY OPERATION
+        print("\n========== 5. GROUP BY OPERATION ==========")
+
+        cursor.execute("""
+        SELECT Location, COUNT(*)
+        FROM Departments
+        GROUP BY Location
+        """)
+
+        for row in cursor.fetchall():
+            print(row)
+
+        # 6. ORDER BY OPERATION
+        print("\n========== 6. ORDER BY OPERATION ==========")
+
+        cursor.execute("""
+        SELECT * FROM Departments
+        ORDER BY DepartmentName ASC
+        """)
+
+        for row in cursor.fetchall():
+            print(row)
+
+        # 7. INNER JOIN OPERATION
+        print("\n========== 7. INNER JOIN OPERATION ==========")
+
+        cursor.execute("""
+        SELECT Employees.FirstName,
+               Employees.LastName,
+               Departments.DepartmentName
+        FROM Employees
+        INNER JOIN Departments
+        ON Employees.DepartmentID = Departments.DepartmentID
+        """)
+
+        for row in cursor.fetchall():
+            print(row)
+
+        # 8. LEFT JOIN OPERATION
+        print("\n========== 8. LEFT JOIN OPERATION ==========")
+
+        cursor.execute("""
+        SELECT Employees.FirstName,
+               Departments.DepartmentName
+        FROM Employees
+        LEFT JOIN Departments
+        ON Employees.DepartmentID = Departments.DepartmentID
+        """)
+
+        for row in cursor.fetchall():
+            print(row)
+
+        # 9. RIGHT JOIN OPERATION
+        print("\n========== 9. RIGHT JOIN OPERATION ==========")
+
+        cursor.execute("""
+        SELECT Employees.FirstName,
+               Departments.DepartmentName
+        FROM Employees
+        RIGHT JOIN Departments
+        ON Employees.DepartmentID = Departments.DepartmentID
+        """)
+
+        for row in cursor.fetchall():
+            print(row)
+
+except Error as e:
+    print("Error occurred:", e)
+
+finally:
+    if cursor is not None:
+        cursor.close()
+
+    if connection is not None and connection.is_connected():
+        connection.close()
+
+    print("\nDatabase Connection Closed!")
